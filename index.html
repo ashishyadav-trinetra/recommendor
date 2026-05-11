@@ -1,0 +1,566 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MedFind — Medicine Recommender</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=DM+Mono:wght@400;500&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #f5f2eb;
+    --surface: #ffffff;
+    --surface2: #f0ece2;
+    --ink: #1a1814;
+    --ink2: #6b6560;
+    --ink3: #9e9890;
+    --accent: #c85a1e;
+    --accent-light: #f5e8e0;
+    --green: #2a6840;
+    --green-light: #e0f0e8;
+    --border: #e0dbd0;
+    --shadow: 0 2px 20px rgba(26,24,20,0.08);
+    --shadow-lg: 0 8px 40px rgba(26,24,20,0.12);
+    --radius: 12px;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    font-family: 'DM Sans', sans-serif;
+    background: var(--bg);
+    color: var(--ink);
+    min-height: 100vh;
+    padding: 0;
+  }
+
+  /* ── Header ─────────────────────────────────────────────── */
+  header {
+    background: var(--ink);
+    padding: 18px 40px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .logo {
+    font-family: 'DM Serif Display', serif;
+    font-size: 22px;
+    color: #fff;
+    letter-spacing: -0.5px;
+  }
+
+  .logo span { color: var(--accent); }
+
+  .header-tag {
+    font-family: 'DM Mono', monospace;
+    font-size: 11px;
+    color: #6b6760;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+
+  /* ── Hero / Search zone ──────────────────────────────────── */
+  .hero {
+    padding: 64px 40px 40px;
+    max-width: 760px;
+    margin: 0 auto;
+  }
+
+  .hero-label {
+    font-family: 'DM Mono', monospace;
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.12em;
+    color: var(--accent);
+    margin-bottom: 16px;
+  }
+
+  h1 {
+    font-family: 'DM Serif Display', serif;
+    font-size: clamp(32px, 5vw, 52px);
+    line-height: 1.1;
+    letter-spacing: -1px;
+    color: var(--ink);
+    margin-bottom: 12px;
+  }
+
+  h1 em {
+    font-style: italic;
+    color: var(--ink2);
+  }
+
+  .hero-sub {
+    font-size: 15px;
+    color: var(--ink2);
+    margin-bottom: 36px;
+    max-width: 500px;
+    line-height: 1.6;
+  }
+
+  /* ── Search box ──────────────────────────────────────────── */
+  .search-wrap {
+    position: relative;
+    background: var(--surface);
+    border: 1.5px solid var(--border);
+    border-radius: 16px;
+    display: flex;
+    align-items: center;
+    padding: 6px 8px 6px 20px;
+    transition: border-color 0.2s, box-shadow 0.2s;
+    box-shadow: var(--shadow);
+  }
+
+  .search-wrap:focus-within {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 4px rgba(200,90,30,0.10), var(--shadow);
+  }
+
+  #search-input {
+    flex: 1;
+    border: none;
+    outline: none;
+    background: transparent;
+    font-family: 'DM Sans', sans-serif;
+    font-size: 17px;
+    color: var(--ink);
+    padding: 10px 0;
+    caret-color: var(--accent);
+  }
+
+  #search-input::placeholder { color: var(--ink3); }
+
+  .search-btn {
+    background: var(--accent);
+    color: #fff;
+    border: none;
+    border-radius: 10px;
+    padding: 10px 24px;
+    font-family: 'DM Sans', sans-serif;
+    font-size: 14px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: background 0.15s, transform 0.1s;
+    white-space: nowrap;
+  }
+
+  .search-btn:hover { background: #a84818; }
+  .search-btn:active { transform: scale(0.97); }
+  .search-btn:disabled { background: var(--ink3); cursor: not-allowed; }
+
+  /* ── Chips / suggestions ─────────────────────────────────── */
+  .chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 16px;
+  }
+
+  .chip {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 20px;
+    padding: 5px 14px;
+    font-size: 13px;
+    color: var(--ink2);
+    cursor: pointer;
+    transition: all 0.15s;
+  }
+
+  .chip:hover {
+    background: var(--accent-light);
+    border-color: var(--accent);
+    color: var(--accent);
+  }
+
+  /* ── Query type badge ────────────────────────────────────── */
+  .query-info {
+    max-width: 760px;
+    margin: 32px auto 0;
+    padding: 0 40px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    opacity: 0;
+    transition: opacity 0.3s;
+  }
+
+  .query-info.visible { opacity: 1; }
+
+  .qtype-badge {
+    font-family: 'DM Mono', monospace;
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    padding: 4px 10px;
+    border-radius: 20px;
+  }
+
+  .qtype-medicine_name { background: var(--accent-light); color: var(--accent); }
+  .qtype-salt          { background: #e8f0fa; color: #1a4a8a; }
+  .qtype-symptom       { background: var(--green-light); color: var(--green); }
+
+  .query-info-text { font-size: 13px; color: var(--ink2); }
+
+  /* ── Results ──────────────────────────────────────────────── */
+  .results-section {
+    max-width: 760px;
+    margin: 24px auto 60px;
+    padding: 0 40px;
+  }
+
+  .results-header {
+    font-family: 'DM Mono', monospace;
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    color: var(--ink3);
+    margin-bottom: 16px;
+  }
+
+  .result-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 20px 24px;
+    margin-bottom: 10px;
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 8px 16px;
+    align-items: start;
+    cursor: pointer;
+    transition: border-color 0.15s, box-shadow 0.15s, transform 0.1s;
+    animation: slideIn 0.25s ease backwards;
+  }
+
+  .result-card:hover {
+    border-color: var(--accent);
+    box-shadow: var(--shadow);
+    transform: translateY(-1px);
+  }
+
+  @keyframes slideIn {
+    from { opacity: 0; transform: translateY(8px); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
+
+  .card-name {
+    font-family: 'DM Sans', sans-serif;
+    font-size: 16px;
+    font-weight: 500;
+    color: var(--ink);
+    margin-bottom: 4px;
+  }
+
+  .card-comp {
+    font-family: 'DM Mono', monospace;
+    font-size: 12px;
+    color: var(--ink2);
+    line-height: 1.5;
+  }
+
+  .card-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 10px;
+    align-items: center;
+  }
+
+  .card-tag {
+    font-size: 11px;
+    padding: 3px 9px;
+    border-radius: 4px;
+    background: var(--surface2);
+    color: var(--ink2);
+    font-family: 'DM Mono', monospace;
+  }
+
+  .card-tag.discontinued {
+    background: #fdf0f0;
+    color: #c03030;
+  }
+
+  .card-reason {
+    font-size: 12px;
+    color: var(--green);
+    font-style: italic;
+  }
+
+  .card-right {
+    text-align: right;
+  }
+
+  .card-price {
+    font-family: 'DM Serif Display', serif;
+    font-size: 20px;
+    color: var(--ink);
+  }
+
+  .card-price span {
+    font-size: 13px;
+    font-family: 'DM Sans', sans-serif;
+    color: var(--ink2);
+  }
+
+  .score-bar-wrap {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 6px;
+    justify-content: flex-end;
+  }
+
+  .score-bar-bg {
+    width: 60px;
+    height: 4px;
+    background: var(--surface2);
+    border-radius: 2px;
+    overflow: hidden;
+  }
+
+  .score-bar-fill {
+    height: 100%;
+    background: var(--accent);
+    border-radius: 2px;
+    transition: width 0.4s ease;
+  }
+
+  .score-pct {
+    font-family: 'DM Mono', monospace;
+    font-size: 10px;
+    color: var(--ink3);
+  }
+
+  /* ── States ──────────────────────────────────────────────── */
+  .state-box {
+    text-align: center;
+    padding: 48px 20px;
+    color: var(--ink3);
+  }
+
+  .state-box .state-icon {
+    font-size: 40px;
+    margin-bottom: 16px;
+    display: block;
+  }
+
+  .state-box p {
+    font-size: 15px;
+    color: var(--ink2);
+  }
+
+  .state-box .state-hint {
+    font-size: 13px;
+    margin-top: 8px;
+    color: var(--ink3);
+    font-family: 'DM Mono', monospace;
+  }
+
+  .spinner {
+    width: 28px;
+    height: 28px;
+    border: 2.5px solid var(--border);
+    border-top-color: var(--accent);
+    border-radius: 50%;
+    animation: spin 0.7s linear infinite;
+    margin: 0 auto 16px;
+  }
+
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* ── Footer ──────────────────────────────────────────────── */
+  footer {
+    text-align: center;
+    padding: 20px;
+    font-size: 12px;
+    color: var(--ink3);
+    font-family: 'DM Mono', monospace;
+    border-top: 1px solid var(--border);
+  }
+
+  @media (max-width: 600px) {
+    .hero { padding: 40px 20px 24px; }
+    .results-section { padding: 0 20px; }
+    .query-info { padding: 0 20px; }
+    header { padding: 16px 20px; }
+    .result-card { grid-template-columns: 1fr; }
+    .card-right { display: flex; align-items: center; gap: 12px; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">Med<span>Find</span></div>
+  <div class="header-tag">Medicine Recommender</div>
+</header>
+
+<main>
+  <div class="hero">
+    <div class="hero-label">India's medicine database · 254,000+ entries</div>
+    <h1>Find <em>alternatives</em><br>by composition</h1>
+    <p class="hero-sub">
+      Type a medicine name to find generics and alternatives with the same active ingredient.
+      Or describe your symptoms to discover relevant medicines.
+    </p>
+
+    <div class="search-wrap">
+      <input
+        id="search-input"
+        type="text"
+        placeholder="e.g. Dolo 650, Paracetamol 500mg, fever and headache…"
+        autocomplete="off"
+        spellcheck="false"
+      />
+      <button class="search-btn" id="search-btn" onclick="doSearch()">Search</button>
+    </div>
+
+    <div class="chips" id="chips">
+      <div class="chip" onclick="setQuery('Dolo 650')">Dolo 650</div>
+      <div class="chip" onclick="setQuery('Augmentin 625')">Augmentin 625</div>
+      <div class="chip" onclick="setQuery('Paracetamol 500mg')">Paracetamol 500mg</div>
+      <div class="chip" onclick="setQuery('fever and headache')">fever &amp; headache</div>
+      <div class="chip" onclick="setQuery('cold and cough')">cold &amp; cough</div>
+      <div class="chip" onclick="setQuery('Metformin 500mg')">Metformin 500mg</div>
+    </div>
+  </div>
+
+  <div class="query-info" id="query-info">
+    <div class="qtype-badge" id="qtype-badge"></div>
+    <div class="query-info-text" id="query-info-text"></div>
+  </div>
+
+  <div class="results-section" id="results-section">
+    <div class="state-box" id="state-empty">
+      <span class="state-icon">⬡</span>
+      <p>Search for any medicine or symptom above.</p>
+      <div class="state-hint">results update instantly after search</div>
+    </div>
+  </div>
+</main>
+
+<footer>
+  Not medical advice — always consult a healthcare professional before changing medication.
+</footer>
+
+<script>
+  const API = window.location.hostname === 'localhost'
+    ? 'http://localhost:8000'
+    : '';  // same origin in production
+
+  const input = document.getElementById('search-input');
+  const btn   = document.getElementById('search-btn');
+  const section = document.getElementById('results-section');
+  const queryInfo = document.getElementById('query-info');
+
+  // Enter key triggers search
+  input.addEventListener('keydown', e => {
+    if (e.key === 'Enter') doSearch();
+  });
+
+  function setQuery(q) {
+    input.value = q;
+    input.focus();
+    doSearch();
+  }
+
+  async function doSearch() {
+    const q = input.value.trim();
+    if (q.length < 2) return;
+
+    btn.disabled = true;
+    btn.textContent = 'Searching…';
+    showLoading();
+
+    try {
+      const res = await fetch(`${API}/api/search?q=${encodeURIComponent(q)}&limit=15`);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+      renderResults(data);
+    } catch (err) {
+      showError(err.message);
+    } finally {
+      btn.disabled = false;
+      btn.textContent = 'Search';
+    }
+  }
+
+  function showLoading() {
+    section.innerHTML = `
+      <div class="state-box">
+        <div class="spinner"></div>
+        <p>Searching 254,000 medicines…</p>
+      </div>`;
+    queryInfo.classList.remove('visible');
+  }
+
+  function showError(msg) {
+    section.innerHTML = `
+      <div class="state-box">
+        <span class="state-icon">⚠</span>
+        <p>Could not reach the API.</p>
+        <div class="state-hint">${msg}</div>
+      </div>`;
+  }
+
+  function renderResults(data) {
+    // Query info bar
+    const badge = document.getElementById('qtype-badge');
+    const infoText = document.getElementById('query-info-text');
+    const labels = { medicine_name: 'Brand / name', salt: 'Ingredient', symptom: 'Symptom' };
+    badge.className = `qtype-badge qtype-${data.query_type}`;
+    badge.textContent = labels[data.query_type] || data.query_type;
+    infoText.textContent = `${data.total} result${data.total !== 1 ? 's' : ''} for "${data.query}"` +
+      (data.cached ? '  ·  cached' : '');
+    queryInfo.classList.add('visible');
+
+    if (!data.results || data.results.length === 0) {
+      section.innerHTML = `
+        <div class="state-box">
+          <span class="state-icon">∅</span>
+          <p>No results found for "<strong>${data.query}</strong>"</p>
+          <div class="state-hint">try a different spelling or use the salt/ingredient name</div>
+        </div>`;
+      return;
+    }
+
+    let html = `<div class="results-header">${data.results.length} medicines found</div>`;
+
+    data.results.forEach((r, i) => {
+      const comp = [r.composition1, r.composition2].filter(Boolean).join(' + ');
+      const price = r.price ? `₹${parseFloat(r.price).toFixed(2)}` : '—';
+      const scoreW = Math.round((r.score || 0) * 100);
+      const discTag = r.is_discontinued
+        ? '<span class="card-tag discontinued">Discontinued</span>' : '';
+      const typeTag = r.medicine_type
+        ? `<span class="card-tag">${r.medicine_type}</span>` : '';
+
+      html += `
+        <div class="result-card" style="animation-delay:${i * 0.04}s"
+             onclick="setQuery('${r.name.replace(/'/g, "\\'")}')">
+          <div>
+            <div class="card-name">${r.name}</div>
+            <div class="card-comp">${comp || '—'}</div>
+            <div class="card-meta">
+              ${discTag}${typeTag}
+              ${r.manufacturer ? `<span class="card-tag">${r.manufacturer}</span>` : ''}
+              ${r.match_reason ? `<span class="card-reason">✓ ${r.match_reason}</span>` : ''}
+            </div>
+          </div>
+          <div class="card-right">
+            <div class="card-price">${price}<span> MRP</span></div>
+            <div class="score-bar-wrap">
+              <div class="score-bar-bg">
+                <div class="score-bar-fill" style="width:${scoreW}%"></div>
+              </div>
+              <span class="score-pct">${scoreW}%</span>
+            </div>
+          </div>
+        </div>`;
+    });
+
+    section.innerHTML = html;
+  }
+</script>
+</body>
+</html>
