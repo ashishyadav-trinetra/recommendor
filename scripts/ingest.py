@@ -15,6 +15,7 @@ What it does:
 Run time on 254K rows: ~15–25 minutes (embedding generation is the bottleneck).
 Set --skip-embeddings to just load the data fast, then run embed separately.
 """
+
 import sys
 import os
 import argparse
@@ -27,6 +28,7 @@ from sqlalchemy import create_engine, text
 from sqlalchemy.orm import sessionmaker
 from pgvector.psycopg2 import register_vector
 import psycopg2
+from psycopg2.extras import execute_batch
 
 # PYTHONPATH=/project is set in the container; no manual path manipulation needed.
 # When running locally outside Docker: export PYTHONPATH=$(pwd) first.
@@ -37,7 +39,7 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(mess
 logger = logging.getLogger(__name__)
 
 settings = get_settings()
-CHUNK_SIZE = 500
+CHUNK_SIZE = 1000
 
 
 def clean_text(val) -> str | None:
@@ -80,14 +82,14 @@ def normalise_df(df: pd.DataFrame) -> pd.DataFrame:
     }
     df = df.rename(columns=rename)
 
-    df["name"]           = df["name"].apply(clean_text)
-    df["manufacturer"]   = df["manufacturer"].apply(clean_text)
-    df["medicine_type"]  = df["medicine_type"].apply(clean_text)
-    df["pack_size"]      = df["pack_size"].apply(clean_text)
-    df["composition1"]   = df["composition1"].apply(clean_text)
-    df["composition2"]   = df["composition2"].apply(clean_text)
-    df["is_discontinued"]= df["is_discontinued"].apply(clean_bool)
-    df["price"]          = df["price"].apply(clean_price)
+    df["name"] = df["name"].apply(clean_text)
+    df["manufacturer"] = df["manufacturer"].apply(clean_text)
+    df["medicine_type"] = df["medicine_type"].apply(clean_text)
+    df["pack_size"] = df["pack_size"].apply(clean_text)
+    df["composition1"] = df["composition1"].apply(clean_text)
+    df["composition2"] = df["composition2"].apply(clean_text)
+    df["is_discontinued"] = df["is_discontinued"].apply(clean_bool)
+    df["price"] = df["price"].apply(clean_price)
 
     # Drop rows with no name
     df = df[df["name"].notna()].reset_index(drop=True)
@@ -106,21 +108,23 @@ def upsert_batch(conn, rows: list[dict]) -> int:
         VALUES
             (%(name)s, %(manufacturer)s, %(price)s, %(is_discontinued)s,
              %(medicine_type)s, %(pack_size)s, %(composition1)s, %(composition2)s)
-        ON CONFLICT DO NOTHING
+        ON CONFLICT (name, composition1) DO NOTHING
     """
     with conn.cursor() as cur:
-        cur.executemany(sql, rows)
+        execute_batch(cur, sql, rows)
     conn.commit()
     return len(rows)
 
 
-def add_name_embeddings(conn, batch_size: int = 200, skip_existing: bool = True) -> int:
+def add_name_embeddings(conn, batch_size: int = 500, skip_existing: bool = True) -> int:
     """Generate and store name embeddings for all medicines."""
     logger.info("Generating name embeddings...")
 
     with conn.cursor() as cur:
         if skip_existing:
-            cur.execute("SELECT id, name FROM medicines WHERE name_embedding IS NULL ORDER BY id")
+            cur.execute(
+                "SELECT id, name FROM medicines WHERE name_embedding IS NULL ORDER BY id"
+            )
         else:
             cur.execute("SELECT id, name FROM medicines ORDER BY id")
         rows = cur.fetchall()
@@ -128,23 +132,24 @@ def add_name_embeddings(conn, batch_size: int = 200, skip_existing: bool = True)
     logger.info(f"  {len(rows):,} medicines need embeddings")
     total = 0
 
+    update_sql = "UPDATE medicines SET name_embedding = %s WHERE id = %s"
+
     for i in range(0, len(rows), batch_size):
         batch = rows[i : i + batch_size]
-        ids   = [r[0] for r in batch]
+        ids = [r[0] for r in batch]
         names = [r[1] for r in batch]
 
         vecs = encode_batch(names)
 
+        # Batch the updates
+        update_data = [(vec, med_id) for med_id, vec in zip(ids, vecs)]
         with conn.cursor() as cur:
-            for med_id, vec in zip(ids, vecs):
-                cur.execute(
-                    "UPDATE medicines SET name_embedding = %s WHERE id = %s",
-                    (vec, med_id),
-                )
+            execute_batch(cur, update_sql, update_data)
+        
         conn.commit()
         total += len(batch)
 
-        if total % 5000 == 0:
+        if total % 5000 == 0 or total == len(rows):
             logger.info(f"  Embedded {total:,} / {len(rows):,}")
 
     logger.info(f"Embeddings done: {total:,} medicines updated")
@@ -153,18 +158,25 @@ def add_name_embeddings(conn, batch_size: int = 200, skip_existing: bool = True)
 
 def update_data_source(conn, record_count: int) -> None:
     with conn.cursor() as cur:
-        cur.execute("""
+        cur.execute(
+            """
             UPDATE data_sources
             SET last_synced = %s, record_count = %s
             WHERE name = 'kaggle_az'
-        """, (datetime.now(timezone.utc), record_count))
+        """,
+            (datetime.now(timezone.utc), record_count),
+        )
     conn.commit()
 
 
 def main():
     parser = argparse.ArgumentParser(description="Ingest medicine CSV into PostgreSQL")
     parser.add_argument("--csv", required=True, help="Path to CSV file")
-    parser.add_argument("--skip-embeddings", action="store_true", help="Skip embedding generation (fast load)")
+    parser.add_argument(
+        "--skip-embeddings",
+        action="store_true",
+        help="Skip embedding generation (fast load)",
+    )
     args = parser.parse_args()
 
     if not os.path.exists(args.csv):

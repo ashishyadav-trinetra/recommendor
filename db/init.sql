@@ -33,7 +33,9 @@ CREATE TABLE IF NOT EXISTS medicines (
     name_embedding      VECTOR(384),
 
     created_at          TIMESTAMPTZ DEFAULT NOW(),
-    updated_at          TIMESTAMPTZ DEFAULT NOW()
+    updated_at          TIMESTAMPTZ DEFAULT NOW(),
+
+    CONSTRAINT uq_medicine_name_comp UNIQUE (name, composition1)
 );
 
 -- ── Symptom → medicine mapping ────────────────────────────────────────────────
