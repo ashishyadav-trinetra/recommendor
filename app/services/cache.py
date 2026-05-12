@@ -8,6 +8,7 @@ TTL is set from .env (default 24h).
 import json
 import hashlib
 import logging
+from decimal import Decimal
 import redis
 from app.config import get_settings
 
@@ -15,6 +16,14 @@ logger = logging.getLogger(__name__)
 settings = get_settings()
 
 _client: redis.Redis | None = None
+
+
+class _JSONEncoder(json.JSONEncoder):
+    """Handles Decimal (price field) so Redis caching never crashes."""
+    def default(self, obj):
+        if isinstance(obj, Decimal):
+            return float(obj)
+        return super().default(obj)
 
 
 def get_client() -> redis.Redis:
@@ -55,7 +64,7 @@ def set_cached(query: str, limit: int, include_discontinued: bool, data: dict) -
     """Cache a result dict. Silently swallows Redis errors."""
     try:
         key = _make_key(query, limit, include_discontinued)
-        get_client().setex(key, settings.redis_ttl, json.dumps(data))
+        get_client().setex(key, settings.redis_ttl, json.dumps(data, cls=_JSONEncoder))
         logger.debug(f"Cache SET: {key} (TTL={settings.redis_ttl}s)")
     except Exception as e:
         logger.warning(f"Redis set error: {e}")

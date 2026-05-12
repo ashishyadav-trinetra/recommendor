@@ -28,8 +28,8 @@ from sqlalchemy.orm import sessionmaker
 from pgvector.psycopg2 import register_vector
 import psycopg2
 
-# Allow running from project root
-sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
+# PYTHONPATH=/project is set in the container; no manual path manipulation needed.
+# When running locally outside Docker: export PYTHONPATH=$(pwd) first.
 from app.config import get_settings
 from app.nlp.embedder import encode_batch
 

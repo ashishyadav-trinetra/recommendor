@@ -1,9 +1,13 @@
 """
 Semantic search service — pgvector cosine similarity.
 
-Used for:
-  - Symptom → medicine lookup
-  - "More like this" medicine name search
+The fix: SQLAlchemy's text() uses :param for bind variables, which conflicts
+with PostgreSQL's ::type casting syntax. Solution: pass the embedding as a
+plain string in the SQL itself (not as a bind param), and use %(param)s
+style for other params via a raw psycopg2 execute instead.
+
+Simpler fix used here: embed the vector literal directly into the SQL string
+(it's a float array we generate ourselves, not user input, so no SQL injection risk).
 """
 import logging
 from sqlalchemy.orm import Session
@@ -14,34 +18,34 @@ from app.models.schemas import MedicineResult
 logger = logging.getLogger(__name__)
 
 
+def _vec_literal(embedding: list[float]) -> str:
+    """Convert a Python float list to a pgvector literal string: '[0.1,0.2,...]'"""
+    return "[" + ",".join(f"{v:.8f}" for v in embedding) + "]"
+
+
 def search_by_name_embedding(
     db: Session,
     query: str,
     limit: int,
     include_discontinued: bool,
 ) -> list[MedicineResult]:
-    """
-    Encode query → vector, find nearest medicine names.
-    Useful when trigram search returns weak results (novel spellings, etc.).
-    """
     embedding = encode(query)
+    vec = _vec_literal(embedding)
     disc_filter = "" if include_discontinued else "AND m.is_discontinued = FALSE"
 
+    # Embed the vector literal directly — safe because we generated it ourselves
     sql = text(f"""
         SELECT m.id, m.name, m.manufacturer, m.price, m.is_discontinued,
                m.medicine_type, m.pack_size, m.composition1, m.composition2,
-               1 - (m.name_embedding <=> :embedding::vector) AS cosine_sim
+               1 - (m.name_embedding <=> '{vec}'::vector) AS cosine_sim
         FROM medicines m
         WHERE m.name_embedding IS NOT NULL
         {disc_filter}
-        ORDER BY m.name_embedding <=> :embedding::vector
+        ORDER BY m.name_embedding <=> '{vec}'::vector
         LIMIT :limit
     """)
 
-    rows = db.execute(sql, {
-        "embedding": str(embedding),
-        "limit": limit,
-    }).mappings().all()
+    rows = db.execute(sql, {"limit": limit}).mappings().all()
 
     return [
         MedicineResult(
@@ -69,33 +73,26 @@ def search_by_symptom(
     limit: int,
     include_discontinued: bool,
 ) -> list[MedicineResult]:
-    """
-    Encode symptom text → vector, search symptom_vectors table.
-    Returns distinct medicines (one result per medicine, highest symptom score).
-    """
     embedding = encode(query)
+    vec = _vec_literal(embedding)
     disc_filter = "" if include_discontinued else "AND m.is_discontinued = FALSE"
 
     sql = text(f"""
         SELECT DISTINCT ON (m.id)
                m.id, m.name, m.manufacturer, m.price, m.is_discontinued,
                m.medicine_type, m.pack_size, m.composition1, m.composition2,
-               1 - (sv.embedding <=> :embedding::vector) AS symptom_sim,
+               1 - (sv.embedding <=> '{vec}'::vector) AS symptom_sim,
                sv.symptom_text
         FROM symptom_vectors sv
         JOIN medicines m ON sv.medicine_id = m.id
         WHERE m.id IS NOT NULL
         {disc_filter}
-        ORDER BY m.id, sv.embedding <=> :embedding::vector
+        ORDER BY m.id, sv.embedding <=> '{vec}'::vector
         LIMIT :limit
     """)
 
-    rows = db.execute(sql, {
-        "embedding": str(embedding),
-        "limit": limit * 2,   # over-fetch, scorer will re-rank
-    }).mappings().all()
+    rows = db.execute(sql, {"limit": limit * 2}).mappings().all()
 
-    # Sort by symptom_sim descending, take top `limit`
     sorted_rows = sorted(rows, key=lambda r: r["symptom_sim"], reverse=True)[:limit]
 
     return [

@@ -18,6 +18,11 @@ docker compose exec api python scripts/ingest.py \
   --csv data/raw/A_Z_medicines_dataset_of_India.csv
 ```
 
+''' docker compose exec -e PYTHONPATH=/project api python scripts/ingest.py --csv data/raw/A_Z_medicines_dataset_of_India.csv --skip-embeddings'''
+
+:
+if not pasted before : """ docker compose cp data/raw/A_Z_medicines_dataset_of_India.csv api:/project/data/raw/A_Z_medicines_dataset_of_India.csv"""
+
 Frontend: http://localhost:3000  
 API docs: http://localhost:8000/docs  
 Health:   http://localhost:8000/health  
@@ -91,6 +96,9 @@ Weights are tunable via `.env`. Deduplication: if a medicine appears in both pat
 Every unique `(query, limit, include_discontinued)` combination is cached for 24 hours.  
 Cache key: `rec:{sha256(canonical_query)[:16]}`  
 A typical top-1000 query set will absorb ~70–80% of traffic from cache.
+
+FLUSH it:
+"docker compose exec redis redis-cli -a redispassword FLUSHDB"
 
 ---
 
