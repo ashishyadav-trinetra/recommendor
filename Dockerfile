@@ -1,23 +1,31 @@
 FROM python:3.12-slim
 
-# System deps for psycopg2 + sentence-transformers
 RUN apt-get update && apt-get install -y \
     build-essential \
     libpq-dev \
     curl \
     && rm -rf /var/lib/apt/lists/*
 
-WORKDIR /app
+WORKDIR /project
 
-# Install Python deps first (layer cache)
+# CPU-only torch FIRST — prevents sentence-transformers pulling 4GB CUDA
+RUN pip install --no-cache-dir \
+    torch \
+    --index-url https://download.pytorch.org/whl/cpu
+
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
-# Pre-download the embedding model at build time
+# Pre-download embedding model into the image
 RUN python -c "from sentence_transformers import SentenceTransformer; SentenceTransformer('all-MiniLM-L6-v2')"
 
 COPY . .
 
+# Make entrypoint executable (in case Windows stripped the bit)
+RUN chmod +x /project/entrypoint.sh
+
 EXPOSE 8000
 
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "4"]
+# Use shell entrypoint — exports PYTHONPATH=/project at OS level
+# so ALL child processes (uvicorn workers) inherit it
+ENTRYPOINT ["/bin/sh", "/project/entrypoint.sh"]

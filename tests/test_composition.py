@@ -6,7 +6,7 @@ Run: pytest tests/ -v
 """
 import pytest
 from unittest.mock import MagicMock, patch
-from app.services.composition_service import _extract_salt_name, classify_query_type
+from app.services.composition_service import _extract_salt_name
 from app.nlp.query_router import classify_query
 
 

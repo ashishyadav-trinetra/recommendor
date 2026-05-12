@@ -118,3 +118,22 @@ CREATE TRIGGER trg_medicine_tsvectors
 INSERT INTO data_sources (name, description)
 VALUES ('kaggle_az', 'A-Z Indian medicines dataset from Kaggle (~254K records)')
 ON CONFLICT (name) DO NOTHING;
+
+-- ── PubMed clinical evidence (added by ingest_pubmed.py) ─────────────────────
+CREATE TABLE IF NOT EXISTS medicine_evidence (
+    id           SERIAL PRIMARY KEY,
+    medicine_id  INT NOT NULL REFERENCES medicines(id) ON DELETE CASCADE,
+    pubmed_id    TEXT,
+    title        TEXT,
+    abstract     TEXT,
+    year         TEXT,
+    source       TEXT DEFAULT 'pubmed',
+    created_at   TIMESTAMPTZ DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_evidence_medicine
+    ON medicine_evidence (medicine_id);
+
+INSERT INTO data_sources (name, description)
+VALUES ('pubmed', 'PubMed clinical evidence via NCBI E-utilities API')
+ON CONFLICT (name) DO NOTHING;
