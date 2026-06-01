@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, Text, Boolean, Numeric, DateTime, func
+from sqlalchemy import Column, Integer, Text, Boolean, Numeric, DateTime, func, ForeignKey
 from sqlalchemy.orm import relationship
 from pgvector.sqlalchemy import Vector
 from app.core.database import Base
@@ -34,7 +34,7 @@ class SymptomVector(Base):
     __tablename__ = "symptom_vectors"
 
     id           = Column(Integer, primary_key=True, index=True)
-    medicine_id  = Column(Integer, nullable=False)
+    medicine_id  = Column(Integer, ForeignKey("medicines.id"), nullable=False)
     symptom_text = Column(Text, nullable=False)
     embedding    = Column(Vector(384), nullable=False)
 
